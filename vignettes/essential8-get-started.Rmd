@@ -167,7 +167,8 @@ adjustments are not applied.
 
 Component inputs may be missing, their columns may be omitted, or optionally, you can choose to impute missing data using `score_le8(impute = TRUE)`. Supply values in the documented units. `age` must be complete and at least 20 for every row.
 
-By default, `score_le8()` calculates the composite score when at least seven of the eight component scores are available. Choose any threshold from 1 through 8
+By default, `score_le8()` calculates the adult composite score when at least
+seven component scores are available. Choose a threshold from 1 through 8
 with `min_components`. The composite is the mean of the available components
 when the threshold is met.
 
@@ -179,10 +180,11 @@ adult_data |>
 ```
 
 `n_components` reports how many components were scored. `le8_complete`
-is `TRUE` when all eight are available. Missing values in individual rows
-do not trigger warnings. If a component cannot be scored for anyone, a
-warning names it. The warning also explains when too few components are
-available to calculate any composite scores.
+is `TRUE` when all eight are available. Missing diabetes status, glucose
+measure, or glucose value triggers a warning and leaves the blood glucose
+score as `NA`. The composite still uses the available scores when the row
+meets `min_components`. A warning also names any component that cannot be
+scored for anyone.
 
 ## Summarize, reshape, and plot scores
 

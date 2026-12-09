@@ -66,9 +66,12 @@ Two values that follow from observed data are filled in before imputation
 \code{TRUE}, and \code{current_inhaled_nds} is \code{FALSE} for current smokers.
 }
 \details{
-Observed values are validated with \code{\link[=score_le8]{score_le8()}} first, so data that cannot
-be scored stop here rather than after imputation. Every observed
-\code{glucose_value} needs its \code{glucose_measure}.
+Observed values are validated with \code{\link[=score_le8]{score_le8()}} first. If a recorded
+\code{glucose_value} has no \code{glucose_measure}, a warning is issued and the
+measurement is left out of the imputation models. The measure stays
+missing because the units of the recorded value are unknown. If the
+optional prediabetes/metformin penalty is set, its glucose inputs must
+be supplied by the caller.
 
 Only the MEPA diet screener is supported. Inputs must use the default
 column names, and \code{age} must be complete.

@@ -202,15 +202,20 @@
   }
 }
 
+.missing_glucose_inputs <- function(data) {
+  is.na(data$diabetes) | is.na(data$glucose_measure) | is.na(data$glucose_value)
+}
+
 .check_glucose_domain <- function(data) {
   if (any(data$glucose_value <= 0, na.rm = TRUE)) {
     .abort_input("{.field glucose_value} must be greater than 0.")
   }
 
-  diabetes <- data$diabetes
-  measure <- as.character(data$glucose_measure)
-  value <- data$glucose_value
-  if (any(diabetes & measure != "hba1c", na.rm = TRUE)) {
+  complete <- !.missing_glucose_inputs(data)
+  diabetes <- data$diabetes[complete]
+  measure <- as.character(data$glucose_measure[complete])
+  value <- data$glucose_value[complete]
+  if (any(diabetes & measure != "hba1c")) {
     .abort_input(c(
       "Diagnosed diabetes requires an HbA1c value for AHA 2022 scoring.",
       "i" = "Use {.val hba1c} in {.field glucose_measure}."
@@ -221,14 +226,14 @@
     (measure == "fasting_glucose" & value >= 126) |
       (measure == "hba1c" & value >= 6.5)
   )
-  if (any(diagnostic_range, na.rm = TRUE)) {
+  if (any(diagnostic_range)) {
     .abort_input(c(
       "The AHA table does not score a diagnostic-range glucose value with no diabetes diagnosis.",
       "i" = "Reconcile {.field diabetes} and the laboratory value before scoring."
     ))
   }
 
-  penalty <- .optional_flag(data, "apply_prediabetes_metformin_penalty")
+  penalty <- .optional_flag(data, "apply_prediabetes_metformin_penalty")[complete]
   if (any(penalty & !.is_normoglycemic(diabetes, measure, value),
           na.rm = TRUE)) {
     .abort_input(c(

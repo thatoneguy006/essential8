@@ -44,9 +44,12 @@
 #' `TRUE`, and `current_inhaled_nds` is `FALSE` for current smokers.
 #'
 #' @details
-#' Observed values are validated with [score_le8()] first, so data that cannot
-#' be scored stop here rather than after imputation. Every observed
-#' `glucose_value` needs its `glucose_measure`.
+#' Observed values are validated with [score_le8()] first. If a recorded
+#' `glucose_value` has no `glucose_measure`, a warning is issued and the
+#' measurement is left out of the imputation models. The measure stays
+#' missing because the units of the recorded value are unknown. If the
+#' optional prediabetes/metformin penalty is set, its glucose inputs must
+#' be supplied by the caller.
 #'
 #' Only the MEPA diet screener is supported. Inputs must use the default
 #' column names, and `age` must be complete.
@@ -136,6 +139,17 @@ le8_imputation_setup <- function(data, auxiliary = NULL, diet_method = "mepa") {
   }
   deduced <- .deduce_le8_inputs(prepared)
   prepared <- deduced$data
+  unlabeled_glucose <- .unlabeled_glucose(prepared)
+  if (any(unlabeled_glucose)) {
+    .warn_le8(
+      c(
+        "{sum(unlabeled_glucose)} row{?s} {?has/have} a glucose value with no measure.",
+        "i" = "These values are excluded from imputation because their units are unknown."
+      ),
+      class = "essential8_imputation_warning"
+    )
+    prepared$glucose_value[unlabeled_glucose] <- NA_real_
+  }
   prepared <- .le8_inputs_as_factors(prepared, inputs, mepa_names)
   for (column in auxiliary) {
     if (is.character(prepared[[column]]) || is.logical(prepared[[column]])) {
@@ -171,6 +185,18 @@ le8_imputation_setup <- function(data, auxiliary = NULL, diet_method = "mepa") {
   )
   # Without observed values there is nothing to draw from.
   where[, inputs[!observed_used]] <- FALSE
+  glucose_pair <- c("glucose_measure", "glucose_value")
+  glucose_inputs <- c("diabetes", glucose_pair)
+  where[unlabeled_glucose, intersect(glucose_pair, inputs)] <- FALSE
+  penalty <- .optional_flag(prepared, "apply_prediabetes_metformin_penalty")
+  where[which(penalty), intersect(glucose_inputs, inputs)] <- FALSE
+  if (all(glucose_inputs %in% inputs)) {
+    # Neither diagnosis status permits scoring a diagnostic fasting value.
+    diagnostic_fasting <- which(
+      prepared$glucose_measure == "fasting_glucose" & prepared$glucose_value >= 126
+    )
+    where[diagnostic_fasting, "diabetes"] <- FALSE
+  }
   where <- .le8_bp_imputation_mask(prepared, where)
   targets <- inputs[colSums(where[, inputs, drop = FALSE]) > 0L]
 
@@ -193,7 +219,6 @@ le8_imputation_setup <- function(data, auxiliary = NULL, diet_method = "mepa") {
   available <- !is.na(prepared[candidates]) | where[, candidates, drop = FALSE]
   # Glucose values mix units (mg/dL and %), so the glucose measure and value
   # predict only each other; diabetes carries glucose status for the rest.
-  glucose_pair <- c("glucose_measure", "glucose_value")
   for (target in targets) {
     rows <- needed[[target]]
     complete_in_rows <- colSums(!available[rows, , drop = FALSE]) == 0L
@@ -408,6 +433,15 @@ print.essential8_imputation_control <- function(x, ...) {
     imputed <- eval(mice_call, arg_env)
     .warn_unimputed(imputed, setup)
     stacked <- mice::complete(imputed, action = "long", include = FALSE)
+    unlabeled_glucose <- .unlabeled_glucose(data)
+    if (any(unlabeled_glucose)) {
+      rows <- match(stacked$.id, rownames(setup$data))
+      recorded <- which(unlabeled_glucose[rows])
+      stacked$glucose_value[recorded] <- data$glucose_value[rows[recorded]]
+      if ("glucose_measure" %in% names(stacked)) {
+        stacked$glucose_measure[recorded] <- NA
+      }
+    }
   }
 
   if (inherits(data, "tbl_df")) {
@@ -598,21 +632,7 @@ print.essential8_imputation_setup <- function(x, ...) {
       )
     }
   }
-  if (all(c("glucose_value", "glucose_measure") %in% names(data))) {
-    unlabeled <- !is.na(data$glucose_value) & is.na(data$glucose_measure)
-    if (any(unlabeled)) {
-      cli::cli_abort(
-        c(
-          "Every observed {.field glucose_value} needs its {.field glucose_measure}.",
-          "x" = "{sum(unlabeled)} row{?s} {?has/have} a value but no measure.",
-          "i" = "Record whether each value is fasting glucose or HbA1c; it cannot be imputed."
-        ),
-        class = c("essential8_imputation_error", "essential8_error"),
-        call = call
-      )
-    }
-  }
-  # Observed values must already be scoreable.
+  # Validate observed inputs before imputation. Missing inputs can remain NA.
   suppressMessages(suppressWarnings(
     score_le8(
       .drop_le8_scores_class(as.data.frame(data)),
@@ -623,11 +643,25 @@ print.essential8_imputation_setup <- function(x, ...) {
   invisible()
 }
 
+.unlabeled_glucose <- function(data) {
+  if (!"glucose_value" %in% names(data)) {
+    return(rep(FALSE, nrow(data)))
+  }
+  has_value <- !is.na(data$glucose_value)
+  if (!"glucose_measure" %in% names(data)) {
+    return(has_value)
+  }
+  has_value & is.na(data$glucose_measure)
+}
+
 # Values that follow from observed data under the scoring rules.
 .deduce_le8_inputs <- function(data) {
   counts <- c(glucose_measure = 0L, current_inhaled_nds = 0L)
   if (all(c("diabetes", "glucose_measure") %in% names(data))) {
-    rows <- which(data$diabetes %in% TRUE & is.na(data$glucose_measure))
+    rows <- which(
+      data$diabetes %in% TRUE & is.na(data$glucose_measure) &
+        !.unlabeled_glucose(data)
+    )
     if (length(rows) && is.factor(data$glucose_measure)) {
       levels(data$glucose_measure) <- union(levels(data$glucose_measure), "hba1c")
     }
@@ -871,11 +905,9 @@ print.essential8_imputation_setup <- function(x, ...) {
 # almost always draws such a donor; any other draw is replaced by a random
 # donor from the matching stratum.
 .le8_post_glucose_value <- function(values, rows, data, observed) {
-  stratum <- paste(
-    as.character(data$glucose_measure),
-    as.character(data$diabetes) %in% "TRUE"
-  )
-  donors <- split(data$glucose_value[observed], stratum[observed])
+  stratum <- paste(data$glucose_measure, data$diabetes)
+  eligible <- observed & !is.na(data$glucose_measure) & !is.na(data$diabetes)
+  donors <- split(data$glucose_value[eligible], stratum[eligible])
   for (key in unique(stratum[rows])) {
     in_stratum <- which(stratum[rows] == key)
     pool <- donors[[key]]

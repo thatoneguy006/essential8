@@ -118,8 +118,8 @@ Computes the eight Life's Essential 8 (LE8) component scores and the
 composite score using the American Heart Association's 2022 Presidential
 Advisory. Rows aged 20 years or older are scored with the adult
 definitions; rows aged 4 months to 19 years are scored with the pediatric
-definitions. Component scores are calculated wherever sufficient inputs are
-available, without imputing missing values.
+definitions. By default, component scores are calculated from available
+inputs without imputation.
 }
 \section{Diet scoring methods}{
 
@@ -262,8 +262,13 @@ rejected because the AHA scoring table does not assign that combination.
 
 Component input columns may contain missing values or be omitted. A
 component score is \code{NA_real_} when its available inputs are insufficient.
-Missing values are never imputed. A warning is emitted when an entire LE8
-component cannot be calculated for any observation where AHA defines it.
+Missing \code{diabetes}, \code{glucose_measure}, or \code{glucose_value} triggers a
+warning and leaves the blood glucose score as \code{NA_real_}. Other components
+are scored where possible, and the composite uses the available scores
+when \code{min_components} is met. The same rule applies to inputs that
+remain missing after imputation.
+A warning is also emitted when an entire LE8 component cannot be
+calculated for any observation where AHA defines it.
 }
 
 \section{Pediatric scoring}{
@@ -413,8 +418,7 @@ With \code{impute}, \code{score_le8()} fills in missing inputs with \code{\link[
 several times, scores every completed data set, and returns them stacked.
 The imputation:
 \enumerate{
-\item checks the observed values, so data that cannot be scored stop before
-imputation;
+\item validates the observed inputs before imputation;
 \item imputes an input only for participants whose age uses it (adult BMI is
 never imputed for a child, for example), predicting it from age, the
 other inputs available for the same participants, and any \code{auxiliary}

@@ -211,19 +211,21 @@ bind_rows(
   select(id, le8_composite_score, n_components, le8_complete)
 ```
 
-`n_components` reports how many component scores contributed, while
-`le8_complete` is `TRUE` only when all eight were available. If a
-component cannot be calculated for any observation, the function emits one
-consolidated warning identifying every structurally unavailable component.
+`n_components` counts the available component scores, and `le8_complete`
+is `TRUE` when all eight are available. Missing diabetes status, glucose
+measure, or glucose value triggers a warning and leaves the blood glucose
+score as `NA`. The composite still uses the available component scores when
+the row meets `min_components`. The function also warns when a component
+cannot be calculated for any observation.
 
 ## Imputing missing inputs
 
-By default, `score_le8(impute = FALSE)` never fills in missing values: the composite averages whichever components are available, which treats a missing component as equal to the average of that person's other components. With
-`impute = TRUE`, `score_le8()` instead uses multiple imputation
+By default, `score_le8(impute = FALSE)` leaves missing inputs as `NA`. With
+`impute = TRUE`, `score_le8()` uses multiple imputation
 [@rubin1987multiple] with mice [@vanbuuren2011mice]:
 
-1. **Check.** Observed values are validated first, so data that cannot be
-   scored stop before any imputation.
+1. **Check.** Observed values are validated first. A recorded glucose value
+   with unknown units is excluded from the imputation models.
 2. **Impute the inputs, not the scores.** Each missing input, such as non-HDL
    cholesterol or sleep hours, is imputed from age, the participant's other
    inputs, and any auxiliary variables you supply. Numeric inputs use

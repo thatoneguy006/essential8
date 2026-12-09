@@ -2,7 +2,9 @@
 
 ## Bug Fixes
 
-- Misc bug fixes
+- Missing diabetes status, glucose measure, or glucose value now triggers a
+  warning and leaves the blood glucose score missing. The composite still
+  uses available component scores when `min_components` is met.
 
 # essential8 0.9.1
 

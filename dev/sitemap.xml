@@ -3,6 +3,7 @@
 <url><loc>https://thatoneguy006.github.io/essential8/dev/CONTRIBUTING.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/LICENSE-text.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/LICENSE.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/articles/case-study.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/articles/essential8-get-started.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/articles/index.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/articles/pediatric-scoring.html</loc></url>
@@ -11,9 +12,20 @@
 <url><loc>https://thatoneguy006.github.io/essential8/dev/index.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/news/index.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/reference/add_pediatric_references.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/as_le8_scores.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/reference/diet_reference.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/reference/essential8-package.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/reference/index.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/le8_imputation_control.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/le8_imputation_setup.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/plot.essential8_scores.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/reexports.html</loc></url>
 <url><loc>https://thatoneguy006.github.io/essential8/dev/reference/score_le8.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/score_le8_imputed.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/summarise.essential8_imputed_scores.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/summarise.essential8_scores.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/summary.essential8_imputed_scores.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/summary.essential8_scores.html</loc></url>
+<url><loc>https://thatoneguy006.github.io/essential8/dev/reference/tidy.essential8_scores.html</loc></url>
 </urlset>
 

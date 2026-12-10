@@ -4,8 +4,8 @@ Computes the eight Life's Essential 8 (LE8) component scores and the
 composite score using the American Heart Association's 2022 Presidential
 Advisory. Rows aged 20 years or older are scored with the adult
 definitions; rows aged 4 months to 19 years are scored with the
-pediatric definitions. Component scores are calculated wherever
-sufficient inputs are available, without imputing missing values.
+pediatric definitions. By default, component scores are calculated from
+available inputs without imputation.
 
 ## Usage
 
@@ -19,7 +19,8 @@ score_le8(
   dash_cutpoints = NULL,
   hei2015_columns = NULL,
   hei2015_cutpoints = NULL,
-  reference = "nhanes_2015_2018"
+  reference = "nhanes_2015_2018",
+  impute = FALSE
 )
 ```
 
@@ -49,9 +50,11 @@ score_le8(
   A single integer from 1 to 8 specifying the minimum number of
   non-missing LE8 component scores required to calculate
   `le8_composite_score`. The default is 7. Available component scores
-  are averaged without imputation; observations below the threshold
+  are averaged without imputation, which treats a missing component as
+  equal to the average of the others; observations below the threshold
   receive `NA_real_`. Pediatric data usually need a lower value; see
-  *Pediatric scoring*.
+  *Pediatric scoring*. To account for missing inputs instead, use
+  `impute`.
 
 - dash_columns, hei2015_columns:
 
@@ -90,15 +93,28 @@ score_le8(
   aged 20+ with two reliable recalls; they are derived estimates, not
   AHA-published cutpoints, and are refused for pediatric rows.
 
+- impute:
+
+  Whether to multiply impute missing inputs before scoring: `FALSE` (the
+  default), `TRUE` for the default settings, or
+  [`le8_imputation_control()`](https://thatoneguy006.github.io/essential8/dev/reference/le8_imputation_control.md)
+  to set the number of imputations, a seed, auxiliary predictors, and
+  other [`mice::mice()`](https://amices.org/mice/reference/mice.html)
+  arguments. Requires the mice package and `diet_method = "mepa"`. See
+  *Multiple imputation*.
+
 ## Value
 
-An object of the same class as `data`, containing the original columns
-plus `mepa_total` (items met on the age-appropriate MEPA screener: 0-16
-from age 6, 0-10 at ages 2-5, 0-6 at 6-23 months), `dash_total`, and
+An `essential8_scores` object: `data`, with its original class (so
+tibbles and grouped tibbles are returned as such) and columns, plus
+`mepa_total` (items met on the age-appropriate MEPA screener: 0-16 from
+age 6, 0-10 at ages 2-5, 0-6 at 6-23 months), `dash_total`, and
 `hei2015_total` (missing unless calculated from the corresponding raw
 inputs), `physical_activity_moderate_equivalent_minutes` (weekly minutes
-used for adults and children aged 6+), the eight component score columns
-prefixed with `le8_`, `le8_n_components`, `le8_composite_score`,
+used for adults and children aged 6+), the eight component scores
+(`diet_score`, `physical_activity_score`, `nicotine_score`,
+`sleep_score`, `bmi_score`, `blood_lipids_score`, `blood_glucose_score`,
+and `blood_pressure_score`), `n_components`, `le8_composite_score`,
 `le8_complete`, `le8_category`, and `le8_population` (`"adult"` or
 `"pediatric"`). The component count reports how many scores contributed
 to the composite score; `le8_complete` is `TRUE` only when all eight
@@ -109,8 +125,28 @@ missing. For raw DASH calls, the eight component scores (1 to 5 points
 each) are also appended as `dash_<field>_score`; they sum to
 `dash_total`. For raw HEI-2015 calls, the 13 component scores are also
 appended as `hei2015_<component>_score`, including `fatty_acids` and
-`saturated_fats`. The result has the same class as `data`, so tibbles
-and grouped tibbles are returned as such.
+`saturated_fats`.
+
+With `impute`, an `essential8_imputed_scores` object instead: the scored
+completed data sets stacked, with the imputation number in `.imp` and
+the row of `data` in `.id`. It is a data frame, or a tibble for tibble
+input (ungrouped). The `mids` object from mice is kept as
+`attr(x, "mids")` for diagnostics, for example `plot(attr(x, "mids"))`
+to check convergence.
+
+`data` must not already contain any of these output columns (compared
+case-insensitively), or the `le8_`-prefixed component names used by
+essential8 0.3.0 and earlier; rename or remove them first.
+
+The `essential8_scores` class adds
+[summary()](https://thatoneguy006.github.io/essential8/dev/reference/summary.essential8_scores.md),
+[tidy()](https://thatoneguy006.github.io/essential8/dev/reference/tidy.essential8_scores.md),
+[plot()](https://thatoneguy006.github.io/essential8/dev/reference/plot.essential8_scores.md),
+and dplyr
+[summarise()](https://thatoneguy006.github.io/essential8/dev/reference/summarise.essential8_scores.md)
+methods. See
+[`as_le8_scores()`](https://thatoneguy006.github.io/essential8/dev/reference/as_le8_scores.md)
+for when the class is kept and how to restore it.
 
 ## Diet scoring methods
 
@@ -287,7 +323,11 @@ ignored for other rows.
 
 Component input columns may contain missing values or be omitted. A
 component score is `NA_real_` when its available inputs are
-insufficient. Missing values are never imputed. A warning is emitted
+insufficient. Missing `diabetes`, `glucose_measure`, or `glucose_value`
+triggers a warning and leaves the blood glucose score as `NA_real_`.
+Other components are scored where possible, and the composite uses the
+available scores when `min_components` is met. The same rule applies to
+inputs that remain missing after imputation. A warning is also emitted
 when an entire LE8 component cannot be calculated for any observation
 where AHA defines it.
 
@@ -407,11 +447,14 @@ energy-percentage components with proportional scoring between the
 published standards. Added sugars use 16 kcal per teaspoon equivalent;
 saturated fat uses 9 kcal per gram. Scores are capped at each
 component's maximum. Their sum is `hei2015_total` (0 to 100), which is
-distinct from the LE8 diet score. With zero saturated fat and positive
-unsaturated fat, the fatty-acid component receives 10 points; with all
-three fats zero it receives zero, following the NCI scoring macro.
-Missing inputs are never treated as zero; a total requires all of its
-diet components, regardless of `min_components`.
+distinct from the LE8 diet score. For a calculated HEI-2015 total, the
+band comparison allows for floating-point rounding within twice machine
+epsilon times the cutpoint. The reported total retains its full
+precision. Supplied index scores use exact comparisons. With zero
+saturated fat and positive unsaturated fat, the fatty-acid component
+receives 10 points; with all three fats zero it receives zero, following
+the NCI scoring macro. Missing inputs are never treated as zero; a total
+requires all of its diet components, regardless of `min_components`.
 
 Raw DASH and HEI-2015 totals are converted to LE8 scores of 0, 25, 50,
 80, or 100 using fixed reference total-score cutpoints. Equality enters
@@ -438,6 +481,43 @@ Input errors inherit from `essential8_input_error` and
 `essential8_error`. General and adult errors also carry
 `essential8_adult_input_error`, as in earlier versions; pediatric-only
 errors carry `essential8_pediatric_input_error`.
+
+## Multiple imputation
+
+With `impute`, `score_le8()` fills in missing inputs with
+[`mice::mice()`](https://amices.org/mice/reference/mice.html) several
+times, scores every completed data set, and returns them stacked. The
+imputation:
+
+1.  validates the observed inputs before imputation;
+
+2.  imputes an input only for participants whose age uses it (adult BMI
+    is never imputed for a child, for example), predicting it from age,
+    the other inputs available for the same participants, and any
+    `auxiliary` columns;
+
+3.  uses predictive mean matching for numeric inputs, so imputed values
+    are always values observed in someone else, and logistic or
+    multinomial regression for categorical inputs;
+
+4.  never imputes a combination the AHA scoring rules do not score, such
+    as diagnosed diabetes without an HbA1c, current smoking with current
+    inhaled-NDS use, or a fasting glucose of 126 mg/dL or more without
+    diagnosed diabetes.
+
+`min_components` then applies to each completed data set as usual.
+[summary()](https://thatoneguy006.github.io/essential8/dev/reference/summary.essential8_imputed_scores.md),
+dplyr
+[summarise()](https://thatoneguy006.github.io/essential8/dev/reference/summarise.essential8_imputed_scores.md),
+and [`plot()`](https://rdrr.io/r/graphics/plot.default.html) pool the
+results across imputations with Rubin's rules. See
+[`le8_imputation_setup()`](https://thatoneguy006.github.io/essential8/dev/reference/le8_imputation_setup.md)
+for the full rules, and to inspect or adjust them.
+
+Imputation assumes values are missing at random given the variables in
+the imputation models; include the variables used in later analyses,
+such as exposures and outcomes, with
+`le8_imputation_control(auxiliary = )`.
 
 ## References
 
@@ -472,6 +552,11 @@ standards](https://epi.grants.cancer.gov/hei/developing.html) and
 
 ## See also
 
+[`summary.essential8_scores()`](https://thatoneguy006.github.io/essential8/dev/reference/summary.essential8_scores.md),
+[`tidy.essential8_scores()`](https://thatoneguy006.github.io/essential8/dev/reference/tidy.essential8_scores.md),
+and
+[`plot.essential8_scores()`](https://thatoneguy006.github.io/essential8/dev/reference/plot.essential8_scores.md)
+to summarize, reshape, and plot the scores;
 [`add_pediatric_references()`](https://thatoneguy006.github.io/essential8/dev/reference/add_pediatric_references.md)
 to derive pediatric growth-chart and blood-pressure inputs;
 [`diet_reference()`](https://thatoneguy006.github.io/essential8/dev/reference/diet_reference.md)
@@ -533,12 +618,12 @@ patient <- tibble(
 )
 
 scores <- score_le8(patient, diet_method = "mepa")
-select(scores, id, mepa_total, le8_diet_score, le8_composite_score,
+select(scores, id, mepa_total, diet_score, le8_composite_score,
        le8_category)
 #> # A tibble: 1 × 5
-#>   id        mepa_total le8_diet_score le8_composite_score le8_category
-#>   <chr>          <int>          <dbl>               <dbl> <chr>       
-#> 1 patient_1         14             80                  80 high        
+#>   id        mepa_total diet_score le8_composite_score le8_category
+#>   <chr>          <int>      <dbl>               <dbl> <chr>       
+#> 1 patient_1         14         80                  80 high        
 
 # A 4-year-old with the preschool diet screener and no laboratory values.
 child <- tibble(
@@ -566,17 +651,50 @@ child_scores <- score_le8(child, min_components = 5)
 #> Warning: ! Some LE8 components could not be calculated for any observations.
 #> ✖ Blood lipids
 #> ✖ Blood glucose
+#> ! 1 row has missing blood glucose inputs.
+#> ℹ Rows missing diabetes, glucose_measure, or glucose_value receive NA for blood
+#>   glucose.
 #> ℹ Overall LE8 composite scores will use the available components, subject to
 #>   `min_components`.
-select(child_scores, id, mepa_total, starts_with("le8_"))
-#> # A tibble: 1 × 15
-#>   id      mepa_total le8_diet_score le8_physical_activity_s…¹ le8_nicotine_score
-#>   <chr>        <int>          <dbl>                     <dbl>              <dbl>
-#> 1 child_1          8             80                        90                100
-#> # ℹ abbreviated name: ¹​le8_physical_activity_score
-#> # ℹ 10 more variables: le8_sleep_score <dbl>, le8_bmi_score <dbl>,
-#> #   le8_blood_lipids_score <dbl>, le8_blood_glucose_score <dbl>,
-#> #   le8_blood_pressure_score <dbl>, le8_n_components <int>,
-#> #   le8_composite_score <dbl>, le8_complete <lgl>, le8_category <chr>,
-#> #   le8_population <chr>
+select(child_scores, id, mepa_total, ends_with("_score"), n_components)
+#> # A tibble: 1 × 12
+#>   id     mepa_total diet_score physical_activity_sc…¹ nicotine_score sleep_score
+#>   <chr>       <int>      <dbl>                  <dbl>          <dbl>       <dbl>
+#> 1 child…          8         80                     90            100         100
+#> # ℹ abbreviated name: ¹​physical_activity_score
+#> # ℹ 6 more variables: bmi_score <dbl>, blood_lipids_score <dbl>,
+#> #   blood_glucose_score <dbl>, blood_pressure_score <dbl>,
+#> #   le8_composite_score <dbl>, n_components <int>
+
+# Multiply impute missing inputs, then pool the scores.
+adults <- read.csv(system.file(
+  "extdata", "le8-adult-example.csv", package = "essential8"
+))
+adults <- adults[!startsWith(names(adults), "expected_")]
+adults$non_hdl_cholesterol[c(2, 5)] <- NA
+
+imputed <- score_le8(adults, impute = le8_imputation_control(m = 5, seed = 1))
+#> Warning: Number of logged events: 30
+summary(imputed)
+#> LE8 scores: 10 participants (10 adult), pooled over 5 imputations
+#> Diet method: mepa; min_components: 7
+#> Composite score available for 10 of 10 (average over imputations).
+#> 
+#>                    n mean    95% CI  fmi   sd median
+#> LE8 composite     10 48.1 26.7-69.6 0.19 29.0   49.1
+#> Diet              10 51.0 22.9-79.1 0.19 38.1   50.0
+#> Physical activity 10 60.0 35.2-84.8 0.19 33.7   70.0
+#> Nicotine exposure 10 40.0 15.4-64.6 0.19 33.3   30.0
+#> Sleep             10 55.0 28.5-81.5 0.19 36.0   55.0
+#> BMI               10 46.5 20.2-72.8 0.19 35.7   50.0
+#> Blood lipids      10 44.4 15.5-73.3 0.27 36.6   38.0
+#> Blood glucose     10 46.0 22.6-69.4 0.19 31.7   50.0
+#> Blood pressure    10 42.0 19.4-64.6 0.19 30.7   40.0
+#> Means pooled with Rubin's rules; fmi = fraction of missing information.
+#> 
+#> Category (rows with a composite score):
+#>            n percent    95% CI
+#>   low      5   50.0% 13.1-86.9
+#>   moderate 4   40.0%  3.9-76.1
+#>   high     1   10.0%  0.0-32.1
 ```

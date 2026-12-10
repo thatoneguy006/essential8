@@ -75,8 +75,9 @@ add_pediatric_references(
 
 - age_months:
 
-  Optional name of a column holding age in months. When `NULL`,
-  `age_months` is used if present, otherwise `age * 12`.
+  Optional name of a column holding age in months. When `NULL`, observed
+  `age_months` values take precedence. Missing months use `age * 12`
+  when age in years is available.
 
 - completed_months:
 

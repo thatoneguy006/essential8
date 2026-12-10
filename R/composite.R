@@ -5,7 +5,9 @@
 # children, AHA recommends averaging the metrics that are available and
 # appropriate for measurement at the child's age.
 
-.add_le8_composite <- function(scores, min_components, applicable) {
+.add_le8_composite <- function(
+  scores, min_components, applicable, missing_glucose
+) {
   score_columns <- .le8_component_score_columns()
   score_matrix <- as.matrix(scores[score_columns])
   component_count <- as.integer(rowSums(!is.na(score_matrix)))
@@ -20,7 +22,9 @@
   scores$le8_complete <- component_count == 8L
 
   if (nrow(scores) > 0L) {
-    .warn_unavailable_components(score_matrix, applicable, min_components)
+    .warn_unavailable_components(
+      score_matrix, applicable, min_components, missing_glucose
+    )
   }
   scores
 }
@@ -34,10 +38,22 @@
   c("low", "moderate", "high")[category]
 }
 
-# Warn when a component is missing for every row where AHA defines it, and
-# when `min_components` cannot be met by any row (or by pediatric rows whose
-# age has too few defined components).
-.warn_unavailable_components <- function(score_matrix, applicable, min_components) {
+# Warn about incomplete glucose inputs and components unavailable across the
+# cohort. Also warn when pediatric ages or cohort-wide missingness make the
+# minimum component count unattainable.
+.warn_unavailable_components <- function(
+  score_matrix, applicable, min_components, missing_glucose
+) {
+  n_missing_glucose <- sum(missing_glucose)
+  all_missing_glucose <- all(missing_glucose)
+  glucose_details <- c(
+    "!" = "{n_missing_glucose} row{?s} {?has/have} missing blood glucose inputs.",
+    "i" = "Rows missing {.field diabetes}, {.field glucose_measure}, or {.field glucose_value} receive NA for blood glucose."
+  )
+  if (n_missing_glucose > 0L && !all_missing_glucose) {
+    .warn_le8(glucose_details, class = "essential8_missing_glucose")
+  }
+
   defined_somewhere <- colSums(applicable) > 0
   observed_somewhere <- colSums(!is.na(score_matrix) & applicable) > 0
   structurally_missing <- defined_somewhere & !observed_somewhere
@@ -61,6 +77,7 @@
         c(
           "!" = missing_header,
           component_bullets,
+          if (all_missing_glucose) glucose_details,
           "i" = "Only {max_possible_components} LE8 components are available, but {.arg min_components} is {min_components}.",
           "i" = "No LE8 composite scores can be calculated."
         ),
@@ -72,6 +89,7 @@
       c(
         "!" = missing_header,
         component_bullets,
+        if (all_missing_glucose) glucose_details,
         "i" = "Overall LE8 composite scores will use the available components, subject to {.arg min_components}."
       ),
       class = "essential8_missing_component"

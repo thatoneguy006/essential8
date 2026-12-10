@@ -54,9 +54,8 @@
   }
 }
 
-# Percentile columns use the 0-100 scale. Values confined to 0-1 (other than
-# the endpoints alone) are rejected as apparent proportions; values are never
-# rescaled automatically.
+# Low percentile points can look like proportions. Flag the ambiguity while
+# preserving the supplied values and the documented 0-100 scale.
 .check_percentile_column <- function(value, column, label = column) {
   if (any(value < 0 | value > 100, na.rm = TRUE)) {
     .abort_input("{.field {column}} must be between 0 and 100.")
@@ -64,10 +63,10 @@
   observed <- value[!is.na(value)]
   if (length(observed) && all(observed <= 1) &&
       any(observed > 0 & observed < 1)) {
-    .abort_input(c(
-      "{.field {column}} appears to contain proportions.",
-      "i" = "Use the 0 to 100 scale, for example 95 for the 95th percentile."
-    ))
+    .warn_le8(c(
+      "{.field {column}} contains only values at or below 1.",
+      "i" = "Scoring uses percentile points. Check the units if these are proportions."
+    ), class = "essential8_percentile_scale_warning")
   }
 }
 
@@ -203,15 +202,20 @@
   }
 }
 
+.missing_glucose_inputs <- function(data) {
+  is.na(data$diabetes) | is.na(data$glucose_measure) | is.na(data$glucose_value)
+}
+
 .check_glucose_domain <- function(data) {
   if (any(data$glucose_value <= 0, na.rm = TRUE)) {
     .abort_input("{.field glucose_value} must be greater than 0.")
   }
 
-  diabetes <- data$diabetes
-  measure <- as.character(data$glucose_measure)
-  value <- data$glucose_value
-  if (any(diabetes & measure != "hba1c", na.rm = TRUE)) {
+  complete <- !.missing_glucose_inputs(data)
+  diabetes <- data$diabetes[complete]
+  measure <- as.character(data$glucose_measure[complete])
+  value <- data$glucose_value[complete]
+  if (any(diabetes & measure != "hba1c")) {
     .abort_input(c(
       "Diagnosed diabetes requires an HbA1c value for AHA 2022 scoring.",
       "i" = "Use {.val hba1c} in {.field glucose_measure}."
@@ -222,14 +226,14 @@
     (measure == "fasting_glucose" & value >= 126) |
       (measure == "hba1c" & value >= 6.5)
   )
-  if (any(diagnostic_range, na.rm = TRUE)) {
+  if (any(diagnostic_range)) {
     .abort_input(c(
       "The AHA table does not score a diagnostic-range glucose value with no diabetes diagnosis.",
       "i" = "Reconcile {.field diabetes} and the laboratory value before scoring."
     ))
   }
 
-  penalty <- .optional_flag(data, "apply_prediabetes_metformin_penalty")
+  penalty <- .optional_flag(data, "apply_prediabetes_metformin_penalty")[complete]
   if (any(penalty & !.is_normoglycemic(diabetes, measure, value),
           na.rm = TRUE)) {
     .abort_input(c(
@@ -273,9 +277,5 @@
       "MEPA data must not supply a precomputed {.field diet_value}.",
       "i" = "Provide the raw MEPA screener responses; the package derives {.field mepa_total}."
     ))
-  }
-  if (diet_method == "percentile") {
-    .check_numeric_column(data, "diet_value")
-    .validate_diet_percentile(data$diet_value)
   }
 }

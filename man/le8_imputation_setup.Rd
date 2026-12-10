@@ -56,7 +56,9 @@ diagnosed diabetes. Each imputed glucose value comes from donors with
 the same measure and diabetes status, and a measure is imputed only if
 such donors exist. These rules run in mice's \code{post}
 step of every iteration, so the other imputation models condition on
-consistent values.
+consistent values. Pediatric blood-pressure references use ordered donor
+values so that each 90th percentile is at most its 95th percentile.
+A reference with no compatible donor stays missing and raises a warning.
 }
 
 Two values that follow from observed data are filled in before imputation
@@ -64,9 +66,12 @@ Two values that follow from observed data are filled in before imputation
 \code{TRUE}, and \code{current_inhaled_nds} is \code{FALSE} for current smokers.
 }
 \details{
-Observed values are validated with \code{\link[=score_le8]{score_le8()}} first, so data that cannot
-be scored stop here rather than after imputation. Every observed
-\code{glucose_value} needs its \code{glucose_measure}.
+Observed values are validated with \code{\link[=score_le8]{score_le8()}} first. If a recorded
+\code{glucose_value} has no \code{glucose_measure}, a warning is issued and the
+measurement is left out of the imputation models. The measure stays
+missing because the units of the recorded value are unknown. If the
+optional prediabetes/metformin penalty is set, its glucose inputs must
+be supplied by the caller.
 
 Only the MEPA diet screener is supported. Inputs must use the default
 column names, and \code{age} must be complete.

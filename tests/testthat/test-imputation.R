@@ -98,11 +98,6 @@ test_that("setup rejects data it cannot prepare", {
   no_age$age[1] <- NA
   expect_error(le8_imputation_setup(no_age), class = "essential8_imputation_error")
 
-  unlabeled <- data
-  row <- which(!is.na(unlabeled$glucose_value) & !unlabeled$diabetes %in% TRUE)[1]
-  unlabeled$glucose_measure[row] <- NA
-  expect_error(le8_imputation_setup(unlabeled), "needs its")
-
   expect_error(
     le8_imputation_setup(data, auxiliary = "nope"),
     class = "essential8_imputation_error"
@@ -122,6 +117,38 @@ test_that("setup rejects data it cannot prepare", {
   invalid <- data
   invalid$bmi[which(invalid$age >= 20)[1]] <- 15
   expect_error(le8_imputation_setup(invalid), class = "essential8_input_error")
+})
+
+test_that("unusable glucose inputs do not stop imputation or get a glucose score", {
+  skip_if_not_installed("mice")
+
+  data <- imputation_fixture(n_child = 0)
+  measured <- !is.na(data$glucose_value)
+  unlabeled <- which(measured & data$diabetes %in% TRUE)[1]
+  diagnostic <- which(measured & data$glucose_measure %in% "fasting_glucose")[1]
+  data$glucose_measure[unlabeled] <- NA_character_
+  data$glucose_value[diagnostic] <- 126
+  data$diabetes[diagnostic] <- NA
+  expect_warning(
+    setup <- le8_imputation_setup(data),
+    "a glucose value with no measure",
+    class = "essential8_imputation_warning"
+  )
+  expect_true(is.na(setup$data$glucose_value[unlabeled]))
+  expect_false(any(setup$where[unlabeled, c("glucose_value", "glucose_measure")]))
+  expect_false(setup$where[diagnostic, "diabetes"])
+
+  result <- suppressWarnings(score_le8(
+    data, min_components = 1,
+    impute = le8_imputation_control(m = 2, maxit = 1, seed = 42)
+  ))
+  affected_rows <- sort(c(unlabeled, diagnostic))
+  affected <- result$id %in% data$id[affected_rows]
+  expect_equal(result$glucose_value[affected], rep(data$glucose_value[affected_rows], 2))
+  expect_true(all(is.na(result$glucose_measure[result$id == data$id[unlabeled]])))
+  expect_true(all(is.na(result$blood_glucose_score[affected])))
+  expect_true(all(!is.na(result$le8_composite_score[affected])))
+  expect_true(any(!is.na(result$le8_composite_score[!affected])))
 })
 
 # Post-processing ---------------------------------------------------------------

@@ -5,8 +5,8 @@
 #' composite score using the American Heart Association's 2022 Presidential
 #' Advisory. Rows aged 20 years or older are scored with the adult
 #' definitions; rows aged 4 months to 19 years are scored with the pediatric
-#' definitions. Component scores are calculated wherever sufficient inputs are
-#' available, without imputing missing values.
+#' definitions. By default, component scores are calculated from available
+#' inputs without imputation.
 #'
 #' @param data A data frame with one row per person (or visit) and the input
 #'   columns described below. Adults and children may be mixed.
@@ -194,8 +194,13 @@
 #'
 #' Component input columns may contain missing values or be omitted. A
 #' component score is `NA_real_` when its available inputs are insufficient.
-#' Missing values are never imputed. A warning is emitted when an entire LE8
-#' component cannot be calculated for any observation where AHA defines it.
+#' Missing `diabetes`, `glucose_measure`, or `glucose_value` triggers a
+#' warning and leaves the blood glucose score as `NA_real_`. Other components
+#' are scored where possible, and the composite uses the available scores
+#' when `min_components` is met. The same rule applies to inputs that
+#' remain missing after imputation.
+#' A warning is also emitted when an entire LE8 component cannot be
+#' calculated for any observation where AHA defines it.
 #'
 #' @section Pediatric scoring:
 #' Rows aged 4 months to 19 years use the children column of Table 1 of the
@@ -293,6 +298,9 @@
 #' Added sugars use 16 kcal per teaspoon equivalent; saturated fat uses
 #' 9 kcal per gram. Scores are capped at each component's maximum. Their sum
 #' is `hei2015_total` (0 to 100), which is distinct from the LE8 diet score.
+#' For a calculated HEI-2015 total, the band comparison allows for floating-point
+#' rounding within twice machine epsilon times the cutpoint. The reported total
+#' retains its full precision. Supplied index scores use exact comparisons.
 #' With zero saturated fat and positive unsaturated fat, the fatty-acid
 #' component receives 10 points; with all three fats zero it receives zero,
 #' following the NCI scoring macro. Missing inputs are never treated as zero;
@@ -327,8 +335,7 @@
 #' several times, scores every completed data set, and returns them stacked.
 #' The imputation:
 #'
-#' 1. checks the observed values, so data that cannot be scored stop before
-#'    imputation;
+#' 1. validates the observed inputs before imputation;
 #' 2. imputes an input only for participants whose age uses it (adult BMI is
 #'    never imputed for a child, for example), predicting it from age, the
 #'    other inputs available for the same participants, and any `auxiliary`
@@ -584,7 +591,9 @@ score_le8 <- function(
     scores[[column]][!applicable[, column]] <- NA_real_
   }
 
-  scores <- .add_le8_composite(scores, min_components, applicable)
+  scores <- .add_le8_composite(
+    scores, min_components, applicable, .missing_glucose_inputs(data)
+  )
   scores$le8_category <- .le8_category(scores$le8_composite_score)
   scores$le8_population <- .le8_population_label(age)
 

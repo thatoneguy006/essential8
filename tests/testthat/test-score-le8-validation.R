@@ -15,7 +15,10 @@ test_that("adult scoring requires a data frame and canonical columns", {
 test_that("adult scoring allows missing values but rejects malformed values", {
   input <- adult_input_fixture()
   input$glucose_value[1] <- NA_real_
-  result <- expect_no_warning(score_le8(input))
+  expect_warning(
+    result <- score_le8(input),
+    class = "essential8_missing_glucose"
+  )
   expect_true(is.na(result$blood_glucose_score[1]))
   expect_equal(result$n_components[1], 7L)
 

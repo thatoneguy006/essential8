@@ -198,14 +198,63 @@ test_that("scattered row-level missingness does not warn", {
   input$sleep_hours[4] <- NA_real_
   input$bmi[5] <- NA_real_
   input$lipid_lowering_treatment[6] <- NA
-  input$diabetes[7] <- NA
-  input$antihypertensive_treatment[8] <- NA
+  input$antihypertensive_treatment[7:8] <- NA
 
   result <- expect_no_warning(score_le8(input, min_components = 7))
 
   expect_true(all(result$n_components == 7L))
   expect_false(any(result$le8_complete))
   expect_true(all(!is.na(result$le8_composite_score)))
+})
+
+test_that("incomplete glucose inputs leave only the glucose score missing", {
+  input <- make_missing_component_input(n = 6L)
+  input$diabetes[c(1, 2, 5)] <- c(NA, TRUE, TRUE)
+  input$glucose_value[2] <- NA_real_
+  input$sleep_hours[1] <- 6
+  input$glucose_measure[3] <- NA_character_
+  input$age[5] <- 15
+  input$glucose_measure[5] <- "hba1c"
+  input$glucose_value[5] <- NA_real_
+  input$apply_prediabetes_metformin_penalty <- c(FALSE, TRUE, FALSE, FALSE, FALSE, FALSE)
+
+  expect_warning(
+    result <- score_le8(input, min_components = 6),
+    "4 rows have missing blood glucose inputs",
+    class = "essential8_missing_glucose"
+  )
+
+  affected <- c(1, 2, 3, 5)
+  complete <- c(4, 6)
+  expect_equal(result$blood_glucose_score[complete], c(100, 100))
+  expect_equal(result$le8_composite_score[complete], c(100, 100))
+  expect_true(all(is.na(result$blood_glucose_score[affected])))
+  expect_true(all(!is.na(result$sleep_score[affected])))
+  expected <- rowMeans(result[affected, adult_component_score_columns()], na.rm = TRUE)
+  expect_equal(result$le8_composite_score[affected], unname(expected))
+  expect_true(all(!is.na(result$le8_category[affected])))
+  expect_identical(result$n_components[c(1, 2, 3)], rep(7L, 3L))
+})
+
+test_that("omitted glucose columns leave the composite to min_components", {
+  input <- make_missing_component_input()
+  input[c("diabetes", "glucose_measure", "glucose_value")] <- NULL
+
+  captured <- .capture_score_warnings(score_le8(input))
+  result <- captured$value
+
+  expect_length(captured$warnings, 1L)
+  expect_s3_class(captured$warnings[[1]], "essential8_missing_component")
+  expect_match(conditionMessage(captured$warnings[[1]]), "missing blood glucose inputs")
+  expect_identical(result$n_components, c(7L, 7L))
+  expect_true(all(is.na(result$blood_glucose_score)))
+  expect_equal(result$le8_composite_score, c(100, 100))
+
+  expect_warning(
+    strict <- score_le8(input, min_components = 8),
+    class = "essential8_insufficient_components"
+  )
+  expect_equal(strict$le8_composite_score, c(NA_real_, NA_real_))
 })
 
 test_that("omitted component columns do not block unrelated scoring", {

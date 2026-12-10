@@ -1,3 +1,11 @@
+# essential8 0.9.1.9000 (development version)
+
+## Bug Fixes
+
+- Missing diabetes status, glucose measure, or glucose value now triggers a
+  warning and leaves the blood glucose score missing. The composite still
+  uses available component scores when `min_components` is met.
+
 # essential8 0.9.1
 
 ## Minor Changes

@@ -4,7 +4,10 @@
 
 test_that("the hand-scored pediatric and mixed-age example is reproduced", {
   fixture <- pediatric_example_fixture()
-  result <- score_le8(pediatric_input_fixture(), min_components = 3)
+  expect_warning(
+    result <- score_le8(pediatric_input_fixture(), min_components = 3),
+    class = "essential8_missing_glucose"
+  )
 
   component <- c(
     "diet", "physical_activity", "nicotine", "sleep", "bmi",
@@ -104,7 +107,7 @@ test_that("pediatric BMI uses percentile and percent-of-95th bands", {
   expect_equal(bmi(95, c(100, 119.9, 120, 139.9, 140)), c(30, 30, 15, 15, 0))
   expect_true(is.na(bmi(96)))
   expect_error(bmi(4.9), class = "essential8_pediatric_input_error")
-  expect_error(bmi(0.5), "proportions", class = "essential8_input_error")
+  expect_error(suppressWarnings(bmi(0.5)), class = "essential8_pediatric_input_error")
 })
 
 test_that("infant weight scores size and rapid gain", {
@@ -296,7 +299,10 @@ test_that("min_components warns when pediatric ages define too few components", 
   # With complete adults in the call, the pediatric-specific warning applies.
   mixed <- merge(adult_input_fixture()[1, ], row, all = TRUE, sort = FALSE)
   expect_warning(
-    mixed_result <- score_le8(mixed),
+    mixed_result <- withCallingHandlers(
+      score_le8(mixed),
+      essential8_missing_glucose = function(w) invokeRestart("muffleWarning")
+    ),
     "fewer LE8 components defined",
     class = "essential8_insufficient_components"
   )
